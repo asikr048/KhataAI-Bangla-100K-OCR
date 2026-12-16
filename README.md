@@ -14,13 +14,14 @@ Large-scale Bangla OCR pipelines fail on full handwritten pages if trained mostl
 
 | Tier / Granularity | Source Dataset(s) | Description | Target Share |
 | :--- | :--- | :--- | :---: |
-| **1. Full Handwritten Pages** | **PATRA** (`euler1729/csai-hcr`), **BanglaWriting** (`ayanwap7/banglawriting-with-page-level-annotations`), **Bongabdo** (`joebeachcapital/handwritten-text-recognition-bongabdo`), **LekhaSet** (`junaeidhasanbijoy/lekhaset`) | Full scanned handwritten paragraphs and pages (`max_edge=1024px`) with NFKC-normalized verbatim Unicode Bangla transcripts | ~1,660+ pages |
-| **2. Handwritten Line Crops** | **LekhaSet** (`Paragraph Annotations/*.json`) | Multi-word handwritten text lines cropped from LabelMe polygon line clusters | up to 5,000 lines |
+| **1. Full Handwritten Pages** | **PATRA** (`euler1729/csai-hcr`), **BNHTRd** (`kaidul007/bnhtrd`, CC-BY 4.0), **BanglaWriting** (`ayanwap7/banglawriting-with-page-level-annotations`), **Bongabdo** (`joebeachcapital/handwritten-text-recognition-bongabdo`), **LekhaSet** (`junaeidhasanbijoy/lekhaset`) | Full scanned handwritten paragraphs and pages (`max_edge=1024px`) with NFKC-normalized verbatim Unicode Bangla transcripts | ~1,800+ pages |
+| **2. Handwritten Line Crops** | **BNHTRd** (`Lines/*.jpg` via `.xlsx` word sheets), **LekhaSet** (`Paragraph Annotations/*.json`) | Real multi-word handwritten text lines with exact ground-truth transcriptions | ~6,000+ lines |
 | **3. Handwritten Word Crops** | **BanglaWriting_words** (`mdjakirhossen/banglawriting-word`), **LekhaSet** word polygons | Real human-written word crops (`max_edge=384px`) with verified `.txt` / JSON labels | ~45,000 words |
-| **4. Printed / Rendered Word OCR** | **Bengali OCR Dataset 1M** (`mnsm92/bengali-ocr-dataset-1m`) | Diverse multi-font Bangla word images to scale vocabulary & conjunct coverage past 100K+ total samples | ~53,000+ words |
+| **4. Printed / Rendered Word OCR** | **Bengali OCR Dataset 1M** (`mnsm92/bengali-ocr-dataset-1m`) | Diverse multi-font Bangla word images to scale vocabulary & conjunct coverage past 100K+ total samples | ~52,000+ words |
 
 * **Cloud Builder (0 GPU hours):** [`kaggle_build_100k_db/kaggle_build_100k_db.ipynb`](kaggle_build_100k_db/kaggle_build_100k_db.ipynb) builds the complete `105,000`-image `train.jsonl` / `val.jsonl` / `test.jsonl` / `metadata.csv` dataset directly on Kaggle CPU.
 * **Local 1,000-Page Handwritten Database Builder:** [`build_bangla_1000_db.py`](build_bangla_1000_db.py) constructs a curated `1,000`-page full-page handwritten split (`900 train / 100 val`, `185.16 MB`: `629` PATRA + `260` BanglaWriting + `111` Bongabdo).
+* **KhataAI Original Exam Dataset Packager (`build_khataai_exam_journal_db.py`):** Packages the original HSC Physics student exam corpus (`65` students, `318` pages across `EXAM_001`–`EXAM_003`, `505` human-graded subquestions) into a student-split (`43` train / `11` val / `11` test), PII-anonymized release (`--anonymize-headers` blurs Page 1 printed name headers) plus `verbatim_review_queue.csv` for verbatim transcription verification.
 * **Public Preview:** [`samples/`](samples/) contains `15` verified handwritten page images and UTF-8 transcripts (`5` each from PATRA, BanglaWriting, and Bongabdo) with [`samples/samples_index.csv`](samples/samples_index.csv).
 
 ---
@@ -55,6 +56,11 @@ Evaluated **Zero-Shot `Qwen/Qwen3.5-9B`** vs. **Phase 1A Fine-Tuned `Qwen/Qwen3.
 
 ## 4. Quickstart
 
+### Build the Anonymized KhataAI Exam Benchmark Locally
+```bash
+python build_khataai_exam_journal_db.py --src-root "path/to/aiTrainingData" --anonymize-headers
+```
+
 ### Build the 1,000-Page Handwritten Database Locally
 ```bash
 python build_bangla_1000_db.py --target-count 1000 --val-count 100 --max-edge 1280
@@ -80,7 +86,8 @@ torchrun --standalone --nproc_per_node=2 train_bangla_100k.py \
 ## 5. Repository Structure
 
 ```text
-├── build_bangla_100k_journal_db.py      # 105K+ multi-granularity journal DB builder
+├── build_khataai_exam_journal_db.py     # Anonymized student-split KhataAI exam DB packager
+├── build_bangla_100k_journal_db.py      # 105K+ multi-granularity journal DB builder (incl. BNHTRd)
 ├── build_bangla_1000_db.py              # 1,000-page curated handwritten DB builder
 ├── train_bangla_100k.py                 # Resumable 2x T4 DDP QLoRA trainer
 ├── kaggle_bangla_100k_training.ipynb    # Self-contained Kaggle training notebook

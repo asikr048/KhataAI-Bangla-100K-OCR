@@ -1,6 +1,7 @@
-# Large generated datasets & caches (hosted on Kaggle / built reproducibly)
+# Large generated datasets & private exam images (hosted on Kaggle / built reproducibly)
 bangla_handwritten_1000_db/
 khataai_bangla_100k_db/
+khataai_exam_journal_db/
 raw_handwritten/
 
 # Private student exam outputs / large logs

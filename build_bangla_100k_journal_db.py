@@ -24,7 +24,9 @@ import random
 import re
 import shutil
 import unicodedata
-from collections import Counter
+import xml.etree.ElementTree as ET
+import zipfile
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -294,6 +296,89 @@ def collect_banglawriting_words(input_root: Path, max_words: int = 25000) -> lis
     return records
 
 
+def collect_bnhtrd_pages_and_lines(input_root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Collect CC-BY 4.0 full handwritten pages and line crops from BNHTRd (.xlsx word sheets)."""
+    pages_out: list[dict[str, Any]] = []
+    lines_out: list[dict[str, Any]] = []
+    ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+
+    for xlsx_path in input_root.rglob("*.xlsx"):
+        if "bnhtrd" not in str(xlsx_path).lower():
+            continue
+        writer_dir = xlsx_path.parent
+        try:
+            with zipfile.ZipFile(xlsx_path, "r") as zf:
+                ss: list[str] = []
+                if "xl/sharedStrings.xml" in zf.namelist():
+                    ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                    ss = ["".join(si.itertext()) for si in ss_root]
+
+                sheet_names = sorted(n for n in zf.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
+                for sname in sheet_names:
+                    sh = ET.fromstring(zf.read(sname))
+                    # Group words by (page_key, line_key) using row IDs like "1_1_2_1".
+                    line_words: dict[tuple[str, str], list[tuple[int, str]]] = defaultdict(list)
+                    for row in sh.findall(".//s:row", ns):
+                        vals: list[str] = []
+                        for c in row.findall("s:c", ns):
+                            t = c.attrib.get("t")
+                            v = c.find("s:v", ns)
+                            if v is not None:
+                                vals.append(ss[int(v.text)] if t == "s" else (v.text or ""))
+                        if len(vals) < 2:
+                            continue
+                        parts = vals[0].strip().split("_")
+                        if len(parts) < 4 or not all(p.isdigit() for p in parts[:4]):
+                            continue
+                        page_key = f"{parts[0]}_{parts[1]}"
+                        line_key = f"{page_key}_{parts[2]}"
+                        word_idx = int(parts[3])
+                        word_txt = normalize_bangla(vals[1])
+                        if word_txt:
+                            line_words[(page_key, line_key)].append((word_idx, word_txt))
+
+                    page_lines: dict[str, list[tuple[int, str]]] = defaultdict(list)
+                    for (page_key, line_key), wlist in line_words.items():
+                        wlist.sort(key=lambda x: x[0])
+                        line_txt = " ".join(w for _, w in wlist).strip()
+                        if not line_txt or not re.search(r"[\u0980-\u09FF]", line_txt):
+                            continue
+                        line_num = int(line_key.rsplit("_", 1)[-1])
+                        page_lines[page_key].append((line_num, line_txt))
+
+                        line_img = writer_dir / "Lines" / page_key / f"{line_key}.jpg"
+                        if line_img.exists():
+                            lines_out.append(
+                                {
+                                    "source": "bnhtrd_line",
+                                    "granularity": "handwritten_line",
+                                    "image_path": str(line_img),
+                                    "crop_box": None,
+                                    "text": line_txt,
+                                    "prompt": LINE_PROMPT,
+                                }
+                            )
+
+                    for page_key, llist in page_lines.items():
+                        llist.sort(key=lambda x: x[0])
+                        full_txt = "\n".join(lt for _, lt in llist).strip()
+                        page_img = writer_dir / f"{page_key}.jpg"
+                        if page_img.exists() and len(full_txt) >= 15:
+                            pages_out.append(
+                                {
+                                    "source": "bnhtrd_page",
+                                    "granularity": "page",
+                                    "image_path": str(page_img),
+                                    "crop_box": None,
+                                    "text": full_txt,
+                                    "prompt": PAGE_PROMPT,
+                                }
+                            )
+        except Exception:
+            continue
+    return pages_out, lines_out
+
+
 def collect_ocr_1m_words(input_root: Path, limit: int, seed: int) -> list[dict[str, Any]]:
     """Sample diverse Bangla OCR words from Bengali OCR Dataset 1M (`<id>_<word>.jpg`)."""
     candidates: list[Path] = []
@@ -382,16 +467,19 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     pages = collect_page_annotations(input_root) + collect_patra_pages(input_root)
+    bn_pages, bn_lines = collect_bnhtrd_pages_and_lines(input_root)
+    pages.extend(bn_pages)
     lk_pages, lk_lines, lk_words = collect_lekhaset_multi_granularity(input_root)
     pages.extend(lk_pages)
+    all_lines = bn_lines + lk_lines
     bw_words = collect_banglawriting_words(input_root)
     hw_words = lk_words + bw_words
 
-    handwritten_total = len(pages) + len(lk_lines) + len(hw_words)
+    handwritten_total = len(pages) + len(all_lines) + len(hw_words)
     need_ocr = max(0, args.target_total - handwritten_total)
     ocr_words = collect_ocr_1m_words(input_root, limit=need_ocr, seed=args.seed)
 
-    all_records = pages + lk_lines + hw_words + ocr_words
+    all_records = pages + all_lines + hw_words + ocr_words
     rng = random.Random(args.seed)
     rng.shuffle(all_records)
 
