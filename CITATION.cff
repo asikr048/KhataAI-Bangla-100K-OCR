@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: "KhataAI-Bangla-100K: Multi-Granularity Bangla Handwritten Transcription & Exam Evaluation Pipeline"
+message: "If you use this dataset builder, training pipeline, or benchmark in your research, please cite this repository."
+type: software
+authors:
+  - family-names: Rahman
+    given-names: Md Asikur
+license: Apache-2.0
+repository-code: "https://github.com/asikr048/KhataAI-Bangla-100K-OCR"
+keywords:
+  - bangla-ocr
+  - handwritten-text-recognition
+  - vision-language-models
+  - qwen3.5
+  - qlora
+  - exam-evaluation

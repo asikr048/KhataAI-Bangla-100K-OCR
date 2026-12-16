@@ -1,0 +1,23 @@
+# Large generated datasets & caches (hosted on Kaggle / built reproducibly)
+bangla_handwritten_1000_db/
+khataai_bangla_100k_db/
+raw_handwritten/
+
+# Private student exam outputs / large logs
+eval_results/*.csv
+eval_results/*.log
+kaggle_v3_results/
+kaggle_debug_log/
+
+# Python & OS artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+*.zip
+*.tar.gz
+
+# Secrets & credentials
+.env
+kaggle.json
+access_token

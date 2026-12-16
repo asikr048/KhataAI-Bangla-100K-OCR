@@ -1,0 +1,28 @@
+{
+  "zero_shot_9b": {
+    "subquestions_total": 123,
+    "json_valid_pct": 21.95,
+    "subquestion_parsed_pct": 13.82,
+    "exact_mark_match_pct": 29.41,
+    "within_0_5_mark_pct": 29.41,
+    "mark_score_accuracy_pct": 63.41,
+    "aggregate_total_accuracy_pct": 68.29,
+    "mae_marks": 0.882,
+    "ocr_pages": 30,
+    "ocr_word_recall_vs_ref_pct": 12.87,
+    "ocr_cer_vs_ref_pct": 435.33
+  },
+  "finetuned_9b_v3": {
+    "subquestions_total": 123,
+    "json_valid_pct": 100.0,
+    "subquestion_parsed_pct": 33.33,
+    "exact_mark_match_pct": 70.73,
+    "within_0_5_mark_pct": 70.73,
+    "mark_score_accuracy_pct": 84.95,
+    "aggregate_total_accuracy_pct": 84.95,
+    "mae_marks": 0.341,
+    "ocr_pages": 30,
+    "ocr_word_recall_vs_ref_pct": 14.33,
+    "ocr_cer_vs_ref_pct": 427.75
+  }
+}

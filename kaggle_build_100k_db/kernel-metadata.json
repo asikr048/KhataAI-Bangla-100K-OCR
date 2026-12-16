@@ -1,0 +1,22 @@
+{
+  "id": "mdasikurrahmanasik/khataai-bangla-100k-journal-db-builder",
+  "title": "KhataAI Bangla 100K Journal DB Builder",
+  "code_file": "kaggle_build_100k_db.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "euler1729/csai-hcr",
+    "ayanwap7/banglawriting-with-page-level-annotations",
+    "joebeachcapital/handwritten-text-recognition-bongabdo",
+    "junaeidhasanbijoy/lekhaset",
+    "mdjakirhossen/banglawriting-word",
+    "mnsm92/bengali-ocr-dataset-1m"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
