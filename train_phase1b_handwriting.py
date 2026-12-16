@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import jiwer
 import pandas as pd
 import torch
@@ -459,7 +461,7 @@ class VisionOCRCollator:
         return batch
 
 
-def find_lora_linear_targets(model: torch.nn.Module, min_vis_block: int = 21) -> tuple[list[str], int, int]:
+def find_lora_linear_targets(model: torch.nn.Module, min_vis_block: int = 23) -> tuple[list[str], int, int]:
     """Return nn.Linear names for top ViT blocks + merger and all language_model linear layers.
 
     Keeping early ViT blocks (0..min_vis_block-1) frozen avoids storing 27 layers of
@@ -510,9 +512,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--lora-r", type=int, default=16)
     p.add_argument("--lora-alpha", type=int, default=32)
-    p.add_argument("--max-seq-length", type=int, default=1536)
-    p.add_argument("--max-page-edge", type=int, default=1024)
-    p.add_argument("--max-line-edge", type=int, default=768)
+    p.add_argument("--max-seq-length", type=int, default=1024)
+    p.add_argument("--max-page-edge", type=int, default=768)
+    p.add_argument("--max-line-edge", type=int, default=512)
     p.add_argument("--save-steps", type=int, default=200)
     p.add_argument("--eval-steps", type=int, default=200)
     p.add_argument("--max-hours", type=float, default=10.5)

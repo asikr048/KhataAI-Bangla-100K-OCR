@@ -1,0 +1,22 @@
+{
+  "zero_shot_9b": {
+    "subquestions_total": 123,
+    "json_valid_pct": 47.97,
+    "subquestion_parsed_pct": 47.97,
+    "exact_mark_match_pct": 37.29,
+    "within_0_5_mark_pct": 37.29,
+    "mark_score_accuracy_pct": 58.74,
+    "aggregate_total_accuracy_pct": 93.71,
+    "mae_marks": 1.0
+  },
+  "finetuned_9b_v3": {
+    "subquestions_total": 123,
+    "json_valid_pct": 100.0,
+    "subquestion_parsed_pct": 100.0,
+    "exact_mark_match_pct": 47.97,
+    "within_0_5_mark_pct": 49.59,
+    "mark_score_accuracy_pct": 63.54,
+    "aggregate_total_accuracy_pct": 92.2,
+    "mae_marks": 0.931
+  }
+}
