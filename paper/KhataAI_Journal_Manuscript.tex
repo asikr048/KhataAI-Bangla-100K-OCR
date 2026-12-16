@@ -1,0 +1,132 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{array}
+
+\begin{document}
+
+\title{KhataAI: Two-Stage Vision-Language Fine-Tuning for Handwritten Bangla Script Transcription and Rubric-Aligned HSC Physics Exam Evaluation}
+
+\author{
+  Md~Asikur~Rahman\thanks{M.~A.~Rahman is with the Rajshahi University of Engineering \& Technology (RUET), Rajshahi, Bangladesh. Code and pipelines: \url{https://github.com/asikr048/KhataAI-Bangla-100K-OCR}.},~\textit{Student Member, IEEE},
+  and~[Co-Authors To Be Added]
+}
+
+\maketitle
+
+\begin{abstract}
+Automated evaluation of handwritten STEM examination scripts in low-resource languages such as Bangla requires simultaneous mastery of unconstrained cursive Bengali orthography, code-switched English terminology, mathematical derivations, and rubric-aligned partial-credit reasoning. We introduce \textbf{KhataAI}, an end-to-end multimodal framework built on the early-fusion vision-language model \texttt{Qwen/Qwen3.5-9B}, accompanied by two curated resources: (1) \textbf{\texttt{KhataAI-Physics-Eval}}, an anonymized, student-disjoint benchmark of 65 HSC Physics students (318 exam pages, 505 human teacher-graded subquestions across \texttt{EXAM\_001}--\texttt{EXAM\_003}) with marking rubrics; and (2) a reproducible multi-granularity Bangla handwritten training pipeline aggregating verified public corpora (\textsc{PATRA}, \textsc{BanglaWriting}, \textsc{Bongabdo}, \textsc{LekhaSet}, \textsc{BN-HTRd}, and \textsc{Bengali OCR Dataset 1M}). To enable 9B vision-language QLoRA on commodity dual-T4 ($2\times15.64\,\text{GB}$) GPUs, we combine hardware-guarded \texttt{float16} quantization avoiding FP32 bloat on the 248,320-token vocabulary and vision encoder, exact thinking-template alignment (\texttt{enable\_thinking=False}) for prompt loss masking, and uniform multimodal tensor truncation. Evaluated zero-shot on 60 held-out exam pages (123 subquestions), \texttt{Qwen/Qwen3.5-9B} achieves 47.97\% valid JSON parsing and 37.29\% exact mark agreement. Phase~1A OCR fine-tuning (1,916 steps across $\approx 61.3\text{K}$ samples) increases JSON validity and subquestion parsing to \textbf{100.00\%} and exact mark match to \textbf{47.97\%} (63.54\% score accuracy, 92.20\% aggregate total accuracy), with 9.05\% CER on single-word OCR. Error analysis reveals that word-dominated pre-training (98.2\% words at $512\,\text{px}$ with frozen vision layers) induces full-page Bangla hallucinations, motivating our active \textbf{Phase~1B} (pure handwritten page/line Vision+LLM QLoRA at $768\,\text{px}$) and \textbf{Phase~2} (rubric grading SFT), whose final metrics are marked \texttt{[TBD]} for insertion upon completion.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bangla Handwritten Text Recognition, Vision-Language Models, Automated STEM Grading, QLoRA, Qwen3.5, Multimodal Document Understanding.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Manual grading of handwritten Science, Technology, Engineering, and Mathematics (STEM) examination scripts in South Asian secondary education---such as Bangladesh's Higher Secondary Certificate (HSC) Physics examinations---is time-intensive and susceptible to grader fatigue. Unlike typed English essays, handwritten Physics answer sheets (\textit{khatas}) interleave unconstrained Bangla prose (dense consonant conjuncts and vowel diacritics), English technical terms, multi-step equations with Greek symbols ($\eta$, $\theta$, $\mu$), and strict rubric-based deductions (e.g., awarding $0$ marks when a colloquial definition omits a formal condition).
+
+Cascaded OCR+LLM pipelines lose spatial layout and propagate transcription errors on messy handwritten math into downstream grading. Early-fusion Vision-Language Models (VLMs) such as \texttt{Qwen/Qwen3.5-9B} process image patches and text jointly, but deploying them on low-resource Bangla STEM scripts faces three obstacles: (i) scarcity of real rubric-graded handwritten STEM benchmarks, (ii) acute sensitivity to training granularity (single-word OCR datasets fail to transfer to dense multi-line pages), and (iii) VRAM ceilings on accessible $15.6\,\text{GB}$ T4 GPUs where naive FP32 upcasting of large vocabularies causes immediate out-of-memory (OOM) failures.
+
+\subsection{Research Questions and Contributions}
+We investigate four research questions: \textbf{RQ1} (impact of word-heavy vs.\ pure page/line handwriting granularity on Bangla OCR), \textbf{RQ2} (gain from two-stage OCR + rubric fine-tuning), \textbf{RQ3} (feasibility of joint Vision+LLM QLoRA on $2\times\text{T4}$), and \textbf{RQ4} (gap relative to proprietary cloud models \texttt{[TBD]}). Our contributions are:
+\begin{enumerate}
+  \item \textbf{\texttt{KhataAI-Physics-Eval}:} An anonymized, student-split benchmark of 65 HSC Physics students, 318 pages, and 505 teacher-graded subquestions.
+  \item \textbf{Multi-Granularity Corpus Pipeline:} Open-source builders unifying five verified Bangla handwriting and OCR corpora across page, line, handwritten-word, and printed-word granularities.
+  \item \textbf{Memory-Safe $2\times\text{T4}$ QLoRA Recipe:} Practical engineering fixes avoiding $>4\,\text{GB}$ FP32 bloat, template misalignment, and \texttt{mm\_token\_type\_ids} shape crashes.
+  \item \textbf{Empirical Error Diagnosis:} Quantitative evidence explaining why 98.2\%-word pre-training achieves 100\% JSON validity yet hallucinates on full handwritten pages.
+\end{enumerate}
+
+\section{Related Work}
+Early Bangla handwriting benchmarks targeted isolated characters (\textsc{Ekush}, \textsc{NumtaDB}), later expanding to word- and page-level corpora including \textsc{BanglaWriting}~\cite{mridha2021banglawriting}, \textsc{PATRA} (\texttt{csai-hcr}), \textsc{BN-HTRd}~\cite{bnhtrd2024}, \textsc{Bongabdo}, and \textsc{LekhaSet}. While essential for general Bangla HTR, none contain STEM derivations or teacher rubrics. Recent multimodal studies such as \textsc{KhatianDoc}~\cite{khatiandoc2026} confirm that zero-shot frontier VLMs still struggle on specialized handwritten Bengali documents, motivating parameter-efficient QLoRA~\cite{dettmers2023qlora} adaptation.
+
+\section{Datasets and Benchmark Construction}
+\subsection{\texttt{KhataAI-Physics-Eval} (\texttt{aiTrainingData})}
+We collected real student scripts from three HSC Physics examinations (\texttt{EXAM\_001}--\texttt{EXAM\_003}). Table~\ref{tab:dataset} summarizes the student-disjoint splits. Student names and colleges were stripped (\texttt{student\_hash} retained), and the top 13\% header strip on Page~1 of \texttt{EXAM\_002} and \texttt{EXAM\_003} was Gaussian-blurred (\texttt{radius=18}). Merging verbatim entries from \texttt{diagram\_crops\_dataset.json} (35 pages) and \texttt{EXAM\_003/transcriptions.txt} (401 subquestion blocks across 217 pages) yields 252/318 (79.2\%) pages with student-specific text; the remaining 66 pages are flagged \texttt{has\_real\_transcript=false} in \texttt{verbatim\_review\_queue.csv} for manual verification.
+
+\begin{table}[t]
+\centering
+\caption{Composition of \texttt{KhataAI-Physics-Eval} (Student-Disjoint)}
+\label{tab:dataset}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Subset / Split} & \textbf{Students} & \textbf{Pages} & \textbf{Notes} \\ \midrule
+\texttt{EXAM\_001} (Full Paper) & 2 & 24 & 75-mark paper \\
+\texttt{EXAM\_002} (Fluids) & 11 & 58 & 30-mark topical \\
+\texttt{EXAM\_003} (Electrostatics) & 52 & 236 & Red-ink annotations \\ \midrule
+Train Split & 43 & 201 & Disjoint students \\
+Validation Split & 11 & 59 & Disjoint students \\
+Test Split & 11 & 58 & Frozen held-out \\ \midrule
+\textbf{Total} & \textbf{65} & \textbf{318} & \textbf{505 subq.\ marks} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{External Multi-Granularity Training Corpora}
+To avoid test contamination, \texttt{aiTrainingData} is strictly excluded from Phase~1 training:
+\begin{itemize}
+  \item \textbf{Phase 1A (100,000 samples):} 98,173 single-word images from \textsc{Bengali OCR Dataset 1M} plus 1,827 ($3\times$-weighted) handwritten pages (\textsc{BanglaWriting}, \textsc{Bongabdo}, \textsc{LekhaSet}).
+  \item \textbf{Phase 1B (Pure Handwriting):} All full pages from \textsc{BanglaWriting}, \textsc{Bongabdo}, \textsc{PATRA}, \textsc{BN-HTRd}, and \textsc{LekhaSet} ($2\times$-weighted) plus real handwritten lines from \textsc{BN-HTRd} ($\le 2{,}500$) and \textsc{LekhaSet} ($\le 3{,}000$), holding out 120 pages and 80 lines for validation.
+\end{itemize}
+
+\section{Methodology}
+We fine-tune \texttt{Qwen/Qwen3.5-9B} (Apache 2.0; 27-block ViT with \texttt{Conv3d} patch embedding; Attention + Gated DeltaNet LM; $\text{vocab}=248{,}320$) using 2-GPU DDP (\texttt{torchrun}) on Kaggle $2\times\text{T4}$ ($15.64\,\text{GB}$/GPU). Key optimizations:
+\begin{enumerate}
+  \item \textbf{No FP32 Bloat:} Base weights are frozen with \texttt{llm\_int8\_skip\_modules=["visual","lm\_head","embed\_tokens","mtp"]} in hardware \texttt{float16} (enforced when compute capability $< 8.0$), casting only LoRA weights ($r=16, \alpha=32$) to \texttt{float32}.
+  \item \textbf{Template & Sequence Alignment:} Passing \texttt{enable\_thinking=False} aligns loss masking with \texttt{<think>\textbackslash n\textbackslash n</think>\textbackslash n\textbackslash n}, and all 2D sequence tensors (\texttt{input\_ids}, \texttt{attention\_mask}, \texttt{mm\_token\_type\_ids}) are truncated uniformly.
+  \item \textbf{Phase 1B Joint Vision+LLM Targets:} Targets top ViT blocks (23--26) + multimodal \texttt{merger} + all LM linear projections at $768\,\text{px}$ pages / $512\,\text{px}$ lines (\texttt{max\_seq\_length=1024}) with \texttt{expandable\_segments:True}.
+\end{enumerate}
+
+\section{Experimental Results (Observed + Pending)}
+\subsection{Phase 1A Validation & Exam Grading Results}
+Phase~1A reached step 1,916/3,125 (loss $1.178 \rightarrow 0.287$), achieving \textbf{9.05\% CER} on single-word OCR ($n=33$) but 65.55\%--193.33\% CER on full pages due to low page ratio (1.8\%), $512\,\text{px}$ resizing, and repetition loops. Table~\ref{tab:grading} presents observed grading results on 60 stratified pages (123 subquestions) using an explicit JSON key skeleton, alongside \texttt{[TBD]} placeholders for active Phase~1B and planned Phase~2 runs.
+
+\begin{table}[t]
+\centering
+\caption{Grading Performance on \texttt{KhataAI-Physics-Eval} (60 Pages, 123 Subquestions)}
+\label{tab:grading}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model / Stage} & \textbf{JSON (\%)} & \textbf{Parsed (\%)} & \textbf{Exact (\%)} & \textbf{Score Acc (\%)} & \textbf{MAE} \\ \midrule
+Zero-Shot \texttt{9B} & 47.97 & 47.97 & 37.29 & 58.74 & 1.000 \\
+Phase 1A \texttt{9B} & \textbf{100.00} & \textbf{100.00} & 47.97 & 63.54 & 0.931 \\
+Phase 1B \texttt{9B} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\
+Phase 2 \texttt{9B} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\
+Cloud (\texttt{Gemini 3.8}) & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Verbatim Bangla OCR on Held-Out \texttt{KhataAI} Pages (Pending Phase 1B)}
+\label{tab:ocr}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Model / Stage} & \textbf{Page CER (\%)} & \textbf{Page WER (\%)} & \textbf{Word Recall (\%)} \\ \midrule
+Zero-Shot \texttt{9B} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\
+Phase 1A \texttt{9B} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\
+Phase 1B \texttt{9B} & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\
+Modular OCR Baseline & \texttt{[TBD]} & \texttt{[TBD]} & \texttt{[TBD]} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations and Conclusion}
+Key limitations include 66 pages awaiting manual verbatim transcription in \texttt{verbatim\_review\_queue.csv}, only 3 diagram-annotated pages (treated as qualitative case studies), and pending Phase~1B/Phase~2 checkpoints. Overall, Phase~1A demonstrates that QLoRA adaptation on $2\times\text{T4}$ elevates JSON parsing to 100.00\% and improves exact mark match by $+10.68$ points over zero-shot without exam-domain supervision; final Phase~1B and Phase~2 metrics will complete Tables~\ref{tab:grading} and~\ref{tab:ocr}.
+
+\begin{thebibliography}{9}
+\bibitem{mridha2021banglawriting}
+M.~F. Mridha \textit{et al.}, ``BanglaWriting: A multi-purpose offline Bangla handwriting dataset,'' \textit{Data in Brief}, vol.~34, p.~106633, 2021.
+\bibitem{bnhtrd2024}
+T.~Alam \textit{et al.}, ``BN-HTRd: A benchmark dataset for document level offline Bangla handwritten text recognition,'' Mendeley Data (CC-BY 4.0), 2024.
+\bibitem{dettmers2023qlora}
+T.~Dettmers \textit{et al.}, ``QLoRA: Efficient finetuning of quantized LLMs,'' in \textit{Proc.\ NeurIPS}, 2023.
+\bibitem{khatiandoc2026}
+``KhatianDoc: Diagnosing multimodal LLM failure on Bengali legal land records,'' \textit{arXiv:2609.03597}, 2026.
+\end{thebibliography}
+
+\end{document}
